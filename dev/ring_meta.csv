@@ -1,0 +1,13 @@
+ring_id,family,disguised,size
+R01,shared_payout,1,22
+R02,shared_payout,0,14
+R03,near_duplicate,0,15
+R04,sim_churn,0,16
+R05,device_farm,0,21
+R06,sim_churn,0,17
+R07,device_farm,1,18
+R08,near_duplicate,0,14
+R09,shared_payout,0,17
+R10,sim_churn,1,27
+R11,near_duplicate,1,16
+R12,device_farm,0,21
