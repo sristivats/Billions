@@ -33,7 +33,9 @@ FAMILIES = {
 
 
 class Gen:
-    def __init__(self, seed):
+    def __init__(self, seed, hard=False):
+        self.hard = hard
+        self.T = 2 if hard else 1      # hard: rings spread over longer windows
         self.r = random.Random(seed)
         self.rows = []
         self.names_zipf_f = [1 / (i + 1) ** 0.6 for i in range(len(FIRST))]
@@ -53,6 +55,17 @@ class Gen:
         bank = bank or self.r.choices(BANKS, BANK_W)[0]
         branch = (pin * 31 + self.r.randrange(3) * 977) % 1000000
         return self.hexid(), "%s0%06d" % (bank, branch)
+
+    def vpin(self, pin):
+        """Hard mode: a ring that fabricates addresses changes the pin between applications."""
+        if not self.hard:
+            return pin
+        x = self.r.random()
+        if x < 0.4:
+            return pin
+        if x < 0.7:
+            return self.pin((pin // 1000 // 10) * 10 + self.r.randrange(10))
+        return self.pin()
 
     def pin(self, prefix=None):
         prefix = prefix or self.r.choice(PREFIXES)
@@ -172,13 +185,13 @@ class Gen:
 
     def shared_payout(self, n, dis, rid):
         """Plain: one account, 75% of members use it. Disguised: each account used by only ~2 members."""
-        base, span = self._start(4), (4 * 1440 if dis else 360)
+        base, span = self._start(4 * self.T), (4 * 1440 if dis else 360) * self.T
         k = max(2, n // 2) if dis else 1
         prefs = [self.r.choice(PREFIXES) for _ in range(2)]
         p0 = self.pin(prefs[0])
         accts = [self.acct_pool(p0) for _ in range(k)]
         for i in range(n):
-            p = self.person(pin=self.pin(self.r.choice(prefs)))
+            p = self.person(pin=self.pin() if self.hard else self.pin(self.r.choice(prefs)))
             a, ifsc = self.acct_pool(p0) if (not dis and self.r.random() < 0.25) else accts[i % k]
             self.row(base + timedelta(minutes=self.r.randrange(span)), p, self.device(), self.sim(), a, ifsc,
                      self.amount_ring(), rid)
@@ -186,7 +199,7 @@ class Gen:
     def device_farm(self, n, dis, rid):
         """Plain: one phone, 75% of rows. Disguised: device id and account change every 2 applications."""
         p = self.person()
-        base = self._start(10)
+        base = self._start(10 * self.T)
         dev = self.device()
         accts = [self.acct_pool(p["pin"]) for _ in range(n // 2 + 1)]
         for i in range(n):
@@ -198,37 +211,37 @@ class Gen:
                 d = dev if self.r.random() < 0.75 else self.device()
             nm = self.typo(p["name"]) if self.r.random() < 0.7 else p["name"]
             db = self.dob_var(p["dob"]) if self.r.random() < 0.5 else p["dob"]
-            self.row(base + timedelta(minutes=self.r.randrange(10 * 1440)), p, d, self.sim(), a, ifsc,
-                     self.amount_ring(), rid, name=nm, dob=db)
+            self.row(base + timedelta(minutes=self.r.randrange(10 * 1440 * self.T)), p, d, self.sim(), a, ifsc,
+                     self.amount_ring(), rid, name=nm, dob=db, pin=self.vpin(p["pin"]))
 
     def sim_churn(self, n, dis, rid):
         """Same person, new device each time. Plain: one SIM for 75% of rows. Disguised: SIM shared only in pairs."""
         p = self.person()
-        base = self._start(20)
+        base = self._start(20 * self.T)
         sims = [self.sim() for _ in range(n // 2 + 2)]
         for i in range(n):
             sim = sims[i // 2] if dis else (sims[0] if self.r.random() < 0.75 else self.sim())
             a, ifsc = self.acct_pool(p["pin"])
             nm = self.typo(p["name"]) if self.r.random() < 0.4 else p["name"]
-            self.row(base + timedelta(minutes=self.r.randrange(20 * 1440)), p, self.device(), sim, a, ifsc,
-                     self.amount_ring(), rid, name=nm)
+            self.row(base + timedelta(minutes=self.r.randrange(20 * 1440 * self.T)), p, self.device(), sim, a, ifsc,
+                     self.amount_ring(), rid, name=nm, pin=self.vpin(p["pin"]))
 
     def near_duplicate(self, n, dis, rid):
         """Typo'd identity, fresh device and SIM each time. Plain: accounts reused in pairs. Disguised: fresh accounts."""
         p = self.person()
-        base = self._start(30 if dis else 15)
-        span = (30 if dis else 15) * 1440
+        base = self._start((30 if dis else 15) * self.T)
+        span = (30 if dis else 15) * 1440 * self.T
         pool = [self.acct_pool(p["pin"]) for _ in range(max(2, n // 2))]
         for i in range(n):
             a, ifsc = self.acct_pool(p["pin"], pool[0][1][:4]) if dis else pool[i % len(pool)]
             if dis:
                 ifsc = pool[0][1]
             self.row(base + timedelta(minutes=self.r.randrange(span)), p, self.device(), self.sim(), a, ifsc,
-                     self.amount_ring(), rid, name=self.typo(p["name"]), dob=self.dob_var(p["dob"]))
+                     self.amount_ring(), rid, name=self.typo(p["name"]), dob=self.dob_var(p["dob"]), pin=self.vpin(p["pin"]))
 
 
-def build(seed):
-    g = Gen(seed)
+def build(seed, hard=False):
+    g = Gen(seed, hard)
     plan = []                                    # 3 rings per family, last one is the disguised variant
     for fam in FAMILIES:
         for k in range(3):
@@ -273,8 +286,9 @@ def main():
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--out", default="testcases")
     ap.add_argument("--dev", default="dev")
+    ap.add_argument("--hard", action="store_true", help="harder rings: varying pins, longer spreads (dev stress test)")
     a = ap.parse_args()
-    rows, meta = build(a.seed)
+    rows, meta = build(a.seed, a.hard)
     validate(rows)
     os.makedirs(a.out, exist_ok=True)
     os.makedirs(a.dev, exist_ok=True)
@@ -300,7 +314,7 @@ def main():
                 "Honest data is deliberately messy: repeat borrowers, households sharing one phone, spouses sharing a "
                 "payout account, common names, and honest local agents who apply for several customers from one phone "
                 "(a device-farm lookalike). Names and pin prefixes are invented; no real person is represented. Each "
-                "family has two plain rings and one disguised ring.\n\n" % a.seed)
+                "family has two plain rings and one disguised ring.%s\n\n" % (a.seed, " Ring members often give inconsistent pin codes and spread applications over weeks." if a.hard else ""))
         for k, v in FAMILIES.items():
             f.write("Attack family: %s (%s)\n" % (k.replace("_", " "), v))
         f.write("\nAssumptions to cite in the memo: ring share 2-10%% of rows, tickets Rs 1,000-50,000, Tier 2-4 pin "
