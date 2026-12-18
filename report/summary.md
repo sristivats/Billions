@@ -1,1 +1,5 @@
-(150 words or less: what you built and what it achieves.)
+We built both sides of PS-02. A seeded generator makes 5,000 synthetic loan applications with 12 hidden rings in four attack families (shared payout account, device farm, SIM churn, near-duplicate identity), each with a disguised variant. Honest data is deliberately messy: households sharing a phone, spouses sharing an account, repeat borrowers, and local agents applying for several customers.
+
+The detector in run.py uses only the standard library. It resolves people with fuzzy name and date-of-birth matching, links shared accounts, SIMs and devices, excludes households, merges bursts of related pairs, and scores each cluster. It scores 98.6 on our test set (starter baseline: 34.5), and 94 to 99 across five harder seeds, in about 0.2 seconds for 5,000 rows.
+
+Switching off one rule at a time shows which families depend on it. We report what it misses: rings that alter names heavily, and applicants using a fresh account.

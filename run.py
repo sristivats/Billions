@@ -32,6 +32,8 @@ SUS_T = 0.30       # micro cluster is suspicious
 RING_T = 0.60      # cluster gets a ring_id
 MAX_CLUSTER = 80   # safety: never chain-merge beyond this size (real rings here are 2-10% of 5,000 rows in several rings)
 EPOCH = datetime(2000, 1, 1)
+# Rule switches. All on in the submitted detector; lofo.py turns them off one at a time to measure what each rule buys.
+CFG = {"fuzzy_identity": True, "account_links": True, "sim_device_links": True, "burst_merge": True}
 
 
 class UF:
@@ -158,6 +160,8 @@ def detect(rows):
         if key not in cache:
             cache[key] = name_sim(tk[i], tk[j])
         ns = cache[key]
+        if not CFG["fuzzy_identity"] and not (ns >= 0.999 and dr == 2):
+            continue
         if ns >= (NAME_T if ctx else NAME_T_NOCTX):
             ident.append((i, j))
             uf_id.union(i, j)
@@ -177,7 +181,8 @@ def detect(rows):
     uf = UF(n)
     for i, j in ident:
         uf.union(i, j)
-    for vals in (acct, sim, dev):
+    link_fields = ([acct] if CFG["account_links"] else []) + ([sim, dev] if CFG["sim_device_links"] else [])
+    for vals in link_fields:
         g = defaultdict(list)
         for i in range(n):
             g[vals[i]].append(i)
@@ -252,7 +257,7 @@ def detect(rows):
             ufc.union(ra, rb)
             size[ufc.find(ra)] = size[ra] + size[rb]
 
-    for a in range(len(sus)):
+    for a in range(len(sus) if CFG["burst_merge"] else 0):
         for b in range(a + 1, len(sus)):
             ca, cb = sus[a], sus[b]
             pa, lo_a, hi_a = meta[ca]
@@ -274,7 +279,7 @@ def detect(rows):
     in_cluster = {i for cl in clusters for i in cl["idx"]}
     for cl in clusters:
         lo, hi = min(t[i] for i in cl["idx"]), max(t[i] for i in cl["idx"])
-        if hi - lo <= 96:
+        if CFG["burst_merge"] and hi - lo <= 96:
             p3 = {pin[i] // 1000 for i in cl["idx"]}
             extra = [i for i in range(n) if i not in in_cluster and pin[i] // 1000 in p3 and lo - 6 <= t[i] <= hi + 6]
             cl["idx"] = sorted(cl["idx"] + extra)
