@@ -1,10 +1,9 @@
 # How we built our test cases
 
-Synthetic generator (generator.py, seed 42): honest applicants plus 12 rings in 4 attack families. Honest data is deliberately messy: repeat borrowers, households sharing one phone, spouses sharing a payout account, common names, and honest local agents who apply for several customers from one phone (a device-farm lookalike). Names and pin prefixes are invented; no real person is represented. Each family has two plain rings and one disguised ring. Ring members often give inconsistent pin codes and spread applications over weeks.
+Synthetic generator (`generator.py`, seed 42): honest applicants plus 15 rings in 5 attack families. Honest units (never sliced) include single borrowers with repeats, households sharing a phone or payout account, common names, and local agents submitting loans for 4-8 customers from one phone. Both honest and ring rows share the same loan-amount distribution and daytime hour curve. Names are invented; pin prefixes are an illustrative subset of Indian Tier 2-4 districts. Hard mode doubles ring time windows and varies ring pin codes.
 
-Attack family: shared payout (different people and phones, one payout account, applied within hours (disguised ring spreads over many accounts, 2 members each))
-Attack family: device farm (one phone, fresh SIMs, slightly varied names and dates of birth (disguised ring changes device and account every 2 applications))
-Attack family: sim churn (same person on rotating devices and fresh accounts; one SIM reused (disguised ring reuses a SIM only in pairs))
-Attack family: near duplicate (typo'd names, DOB off by a day or swapped digits, same pin and branch; fresh device and SIM each time (disguised ring has fresh accounts too))
-
-Assumptions to cite in the memo: ring share 2-10%% of rows, tickets Rs 1,000-50,000, Tier 2-4 pin prefixes, disbursal only to the borrower's own account (so the account is the hard-to-avoid link).
+- **shared payout**: different people and phones reusing payout accounts (disguised: pairs across accounts at 1-2 recruiting branches)
+- **device farm**: different identities on one shared phone with fresh SIMs (disguised: rotates phones every 4-6 apps with mixed aliases)
+- **sim churn**: same person rotating devices and accounts on one SIM (disguised: SIM shared in pairs/triples across varied names)
+- **near duplicate**: typo'd names and tweaked DOBs on fresh devices and SIMs (disguised: fresh account each time at same branch)
+- **collusion chain**: distinct people linked in a multi-hop chain across devices, SIMs and payout accounts (disguised: wider time gaps)

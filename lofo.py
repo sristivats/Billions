@@ -2,7 +2,7 @@
 """Leave-one-mechanism-out report for a rule-based detector.
 
 run.py has no trained weights, so a classic "train on three families, test on the fourth" split does not apply.
-The honest equivalent: switch off the rule that exists to catch a family and measure that family again.
+Instead, we switch off each rule one at a time and re-measure every attack family.
 Data is generated fresh from the given seeds (hard style); nothing here touches testcases/.
 
     python3 lofo.py --seeds 42 7 99 --out report/lofo_results.md
@@ -16,8 +16,9 @@ ABLATIONS = [
     ("full detector", {}),
     ("no fuzzy identity (exact name + DOB only)", {"fuzzy_identity": False}),
     ("no shared-account links", {"account_links": False}),
-    ("no shared SIM / device links", {"sim_device_links": False}),
-    ("no burst merge (pin prefix + time, pair runs)", {"burst_merge": False}),
+    ("no shared-SIM links", {"sim_links": False}),
+    ("no shared-device links", {"device_links": False}),
+    ("no burst merge (pin6 / rare IFSC)", {"burst_merge": False}),
 ]
 
 
@@ -70,12 +71,11 @@ def main():
         cells = ["%.0f%% / %d of %d" % (100 * caught[f] / members[f], matched[f], total[f]) for f in fams]
         lines.append("| %s | %s | %.1f |" % (label, " | ".join(cells), sum(overall) / len(overall)))
     detector.CFG.update({k: True for k in detector.CFG})
-    lines += ["", "Reading it: a drop in a family's cell shows which rule that family depends on. A family whose cell barely "
-              "moves is caught by more than one rule, or by none of the switched rules (e.g. burst scoring).",
-              "", "Limits: the rules were written after seeing this generator, so this is not a held-out test. The real "
-              "held-out numbers are the organisers' hidden set and other teams' sets."]
+    lines += ["", "Reading it: a drop in a family's cell shows which rule that family depends on.",
+              "", "Limits: this is a rule ablation on our own generator, not a trained-model holdout. "
+              "The true held-out numbers are the organisers' hidden dataset and other teams' datasets."]
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
-    open(a.out, "w").write("\n".join(lines) + "\n")
+    open(a.out, "w", encoding="utf-8").write("\n".join(lines) + "\n")
     print("\n".join(lines))
 
 
